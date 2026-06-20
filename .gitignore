@@ -1,0 +1,25 @@
+# OS + home exclusions
+.bashrc
+.bash_history
+.bash_logout
+.profile
+.lesshst
+.viminfo
+.psql_history
+.npm
+
+# IDE exclusions
+.cache/
+.cursor-server/
+.cursor/
+.codex/
+
+# Python exclusions
+__pycache__
+venv/
+*.egg-info/
+
+# Local runtime state
+.env
+staticfiles/
+data/
