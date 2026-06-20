@@ -4,8 +4,7 @@ from django.test import Client, LiveServerTestCase, override_settings
 from dghumanloop.models import HumanLoopRun
 from workflows.models import AdminUserStatsModel
 from workflows.resources import (
-    AdminLoginPageResource,
-    AdminLoginSubmitResource,
+    AdminLoginResource,
     AdminUserListResource,
 )
 
@@ -21,8 +20,7 @@ class AdminUserStatsEndToEndTests(LiveServerTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        AdminLoginPageResource.URI_TEMPLATE = f"{cls.live_server_url}/admin/login/"
-        AdminLoginSubmitResource.URI_TEMPLATE = f"{cls.live_server_url}/admin/login/"
+        AdminLoginResource.URI_TEMPLATE = f"{cls.live_server_url}/admin/login/"
         AdminUserListResource.URI_TEMPLATE = f"{cls.live_server_url}/admin/auth/user/?p={{page}}"
 
     def setUp(self):
@@ -81,6 +79,7 @@ class AdminUserStatsEndToEndTests(LiveServerTestCase):
             f"{response.content.decode()}",
         )
         stats = AdminUserStatsModel.objects.get()
+        self.assertNotIn("admin-password", str(run.get_payload()))
         self.assertEqual(stats.total_users, self.expected_total)
         self.assertEqual(stats.users_without_email, self.expected_without_email)
         self.assertEqual(stats.users_with_email, self.expected_total - self.expected_without_email)
@@ -99,4 +98,8 @@ class AdminUserStatsEndToEndTests(LiveServerTestCase):
         self.assertContains(response, "Invalid admin username or password.")
         self.assertContains(response, 'type="password"')
         self.assertNotIn("wrong-password", str(run.get_payload()))
+        resource = run.get_payload()["resource"]
+        self.assertIn("admin_login_page", resource["session_steps_completed"])
+        self.assertIn("admin_login_submit", resource["session_steps_completed"])
+        self.assertFalse(resource["session_steps_completed"]["admin_login_submit"]["is_success"])
         self.assertFalse(AdminUserStatsModel.objects.exists())

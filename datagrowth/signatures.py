@@ -105,6 +105,7 @@ class Signature(BaseModel):
     kwargs: dict[str, Any] = Field(default_factory=dict)
     _data_bytes: bytes | None = PrivateAttr(default=None)
     _data_parts: list[dict[str, Any]] | None = PrivateAttr(default=None)
+    _data_override: Any = PrivateAttr(default=None)
 
     HASH_FIELDS: ClassVar[list[str]] = ["uri", "data", "mode"]
 
@@ -118,9 +119,13 @@ class Signature(BaseModel):
     def set_data_parts(self, parts: list[dict[str, Any]] | None) -> None:
         self._data_parts = parts
 
+    def set_data_override(self, data: Any) -> None:
+        self._data_override = data
+
     def get_data(self) -> dict[str, Any] | list[Any] | str | bytes | list[dict[str, Any]]:
+        data = self._data_override if self._data_override is not None else self.data
         if self.mode == DataMode.JSON:
-            return json.dumps(self.data, ensure_ascii=False, separators=(",", ":"))
+            return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         if self.mode == DataMode.DATA:
             if self._data_bytes is None:
                 raise RuntimeError(
@@ -133,11 +138,12 @@ class Signature(BaseModel):
                     "Signature.get_data() requires the signature to be opened before reading MULTIPART mode payloads."
                 )
             return self._data_parts
-        return self.data  # type: ignore[return-value]
+        return data  # type: ignore[return-value]
 
     def close(self) -> None:
         self.set_data_bytes(None)
         self.set_data_parts(None)
+        self.set_data_override(None)
 
     def is_open(self) -> bool:
         return bool(self._data_bytes) or bool(self._data_parts)

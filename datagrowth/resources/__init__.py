@@ -2,6 +2,7 @@ from .base import Resource, Result
 from .http.base import (
     HttpInputsValidator,
     HttpResource,
+    SensitiveHttpInputsValidator,
     MicroServiceInputsValidator,
     MicroServiceResource,
     URLInputsValidator,
@@ -22,6 +23,7 @@ __all__ = [
     "HttpSignature",
     "HttpInputsValidator",
     "HttpResource",
+    "SensitiveHttpInputsValidator",
     "URLInputsValidator",
     "URLResource",
     "MicroServiceInputsValidator",

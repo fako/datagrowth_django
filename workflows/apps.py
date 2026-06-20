@@ -13,15 +13,13 @@ class WorkflowsConfig(AppConfig):
         from dghumanloop.registry import register_session_workflow
 
         from .resources import (
-            AdminLoginPageResource,
-            AdminLoginSubmitResource,
+            AdminLoginResource,
             AdminUserListResource,
             AdminUserStatsSessionResource,
         )
 
         base_url = settings.WORKFLOWS_ADMIN_BASE_URL
-        AdminLoginPageResource.URI_TEMPLATE = f"{base_url}/admin/login/"
-        AdminLoginSubmitResource.URI_TEMPLATE = f"{base_url}/admin/login/"
+        AdminLoginResource.URI_TEMPLATE = f"{base_url}/admin/login/"
         AdminUserListResource.URI_TEMPLATE = f"{base_url}/admin/auth/user/?p={{page}}"
 
         resource_tag = Tag(category="resource", value="admin_user_stats_session")
