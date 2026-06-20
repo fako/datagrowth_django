@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Admin user statistics</title></head>
+<body>
+    <h1>Admin user statistics</h1>
+    <dl>
+        <dt>Total users</dt><dd id="total-users">{{ stats.total_users }}</dd>
+        <dt>With email</dt><dd id="users-with-email">{{ stats.users_with_email }}</dd>
+        <dt>Without email</dt><dd id="users-without-email">{{ stats.users_without_email }}</dd>
+    </dl>
+    <h2>Email TLDs</h2>
+    <ul id="tld-counts">
+        {% for tld, count in stats.tld_counts.items %}
+            <li data-tld="{{ tld }}">{{ tld }}: {{ count }}</li>
+        {% empty %}
+            <li>No email TLDs found.</li>
+        {% endfor %}
+    </ul>
+</body>
+</html>

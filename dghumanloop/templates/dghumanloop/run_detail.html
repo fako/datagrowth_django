@@ -1,0 +1,52 @@
+<!doctype html>
+{% load dghumanloop static %}
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ run.workflow_slug }}</title>
+    <style>
+        body { font-family: sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; }
+        label { display: block; font-weight: 600; margin-top: 1rem; }
+        input:not([type=checkbox]), select { box-sizing: border-box; width: 100%; padding: .65rem; }
+        .help { color: #555; font-size: .9rem; }
+        .error { color: #a00; }
+        button { margin-top: 1.5rem; padding: .7rem 1.2rem; }
+    </style>
+</head>
+<body>
+    <h1>{{ run.workflow_slug }}</h1>
+    {% if run.status == "input_required" %}
+        {% for error in non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+        <form method="post" novalidate hx-post="" hx-target="body" hx-push-url="true">
+            {% csrf_token %}
+            {% for field in fields %}
+                <label for="id_{{ field.name }}">{{ field.title }}</label>
+                {% if field.enum %}
+                    <select id="id_{{ field.name }}" name="{{ field.name }}" {% if field.required %}required{% endif %}>
+                        {% if not field.required %}<option value=""></option>{% endif %}
+                        {% for option in field.enum %}
+                            <option value="{{ option }}" {% if option == field.value %}selected{% endif %}>{{ option }}</option>
+                        {% endfor %}
+                    </select>
+                {% elif field.input_type == "checkbox" %}
+                    <input id="id_{{ field.name }}" type="checkbox" name="{{ field.name }}" {% if field.value %}checked{% endif %}>
+                {% else %}
+                    <input id="id_{{ field.name }}" type="{{ field.input_type }}" name="{{ field.name }}"
+                           value="{% if field.input_type != 'password' %}{{ field.value }}{% endif %}"
+                           {% if field.required %}required{% endif %}
+                           {% if field.step %}step="{{ field.step }}"{% endif %}>
+                {% endif %}
+                {% if field.description %}<div class="help">{{ field.description }}</div>{% endif %}
+                {% for error in errors|get_item:field.name %}<div class="error">{{ error }}</div>{% endfor %}
+            {% endfor %}
+            <button type="submit">Continue</button>
+        </form>
+    {% elif run.status == "failed" %}
+        <p class="error">{{ run.failure_message }}</p>
+    {% else %}
+        <p>Status: {{ run.get_status_display }}</p>
+    {% endif %}
+    <script src="{% static 'dghumanloop/htmx.min.js' %}"></script>
+</body>
+</html>

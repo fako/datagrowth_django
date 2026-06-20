@@ -24,6 +24,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "dghumanloop.apps.DgHumanLoopConfig",
+    "workflows.apps.WorkflowsConfig",
 ]
 
 MIDDLEWARE = [
@@ -96,3 +98,15 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+LOGIN_URL = "admin:login"
+LOGIN_REDIRECT_URL = "workflows:index"
+
+HUMANLOOP_ENCRYPTION_KEY = os.environ.get("HUMANLOOP_ENCRYPTION_KEY", "")
+HUMANLOOP_MAX_PAGES = int(os.environ.get("HUMANLOOP_MAX_PAGES", "100"))
+HUMANLOOP_TOKEN_MAX_AGE = int(os.environ.get("HUMANLOOP_TOKEN_MAX_AGE", "600"))
+WORKFLOWS_ADMIN_BASE_URL = os.environ.get(
+    "WORKFLOWS_ADMIN_BASE_URL",
+    "http://datagrowth-django.localhost:7000",
+).rstrip("/")
+

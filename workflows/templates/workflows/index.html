@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Workflows</title></head>
+<body>
+    <h1>Workflows</h1>
+    <form method="post" action="{% url 'workflows:admin-user-stats-start' %}">
+        {% csrf_token %}
+        <button type="submit">Count admin users by email TLD</button>
+    </form>
+    {% if stats %}
+        <p>Latest result: {{ stats.total_users }} users.</p>
+        <a href="{% url 'workflows:admin-user-stats-result' stats.pk %}">View result</a>
+    {% endif %}
+</body>
+</html>
