@@ -21,10 +21,7 @@ from datagrowth.resources.session.pydantic import ResourceStep, Session
 from datagrowth.signatures import InputsValidator
 
 
-WORKFLOWS_ADMIN_BASE_URL = os.environ.get(
-    "WORKFLOWS_ADMIN_BASE_URL",
-    "http://datagrowth-django.localhost:7000",
-).rstrip("/")
+WORKFLOWS_ADMIN_BASE_URL = settings.WORKFLOWS_ADMIN_BASE_URL
 
 
 class AdminLoginInputs(InputsValidator):
