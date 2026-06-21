@@ -8,6 +8,7 @@ from pydantic import Field, ValidationError
 
 from datagrowth.exceptions import DGHttpNoAuthentication, DGSessionInputRequired
 from datagrowth.resources import (
+    HttpAuth,
     HttpMethod,
     HttpResource,
     HttpSignature,
@@ -37,9 +38,7 @@ class AdminLoginInputs(InputsValidator):
 
 
 class AdminLoginSubmitInputs(AdminLoginInputs):
-    csrfmiddlewaretoken: str = Field(json_schema_extra={"hidden": True})
-    cookie_header: str = Field(json_schema_extra={"hidden": True})
-    next: str = Field(default="/admin/auth/user/", json_schema_extra={"hidden": True})
+    pass
 
 
 class AdminLoginResource(HttpResource):
@@ -106,15 +105,13 @@ class AdminLoginSubmitResource(AdminLoginResource):
 
     def headers(self, *args: Any, **kwargs: Any) -> dict[str, str]:
         headers = super().headers(*args, **kwargs)
-        headers["Cookie"] = str(kwargs["cookie_header"])
         headers["Referer"] = self.URI_TEMPLATE
         return headers
 
     def data(self, **kwargs: Any) -> dict[str, str]:
         return {
-            "csrfmiddlewaretoken": str(kwargs["csrfmiddlewaretoken"]),
             "username": str(kwargs["username"]),
-            "next": str(kwargs.get("next") or "/admin/auth/user/"),
+            "next": "/admin/auth/user/",
         }
 
 
@@ -190,15 +187,17 @@ class AdminUserStatsSessionResource(SessionResource[AdminUserListResource, HttpS
     ]
     main: AdminUserListResource = Field(default_factory=AdminUserListResource)
 
-    def prepare_session_step_inputs(self, step: ResourceStep, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    def prepare_session_step_signature(self, step: ResourceStep, signature: HttpSignature) -> HttpSignature:
         if step.identity != "submit":
-            return args, kwargs
-        return args, {
-            **kwargs,
-            "csrfmiddlewaretoken": self.session.parameters.get("csrfmiddlewaretoken"),
-            "cookie_header": self.session.parameters.get("cookie_header"),
-            "next": self.session.parameters.get("next", "/admin/auth/user/"),
-        }
+            return signature
+        auth = signature.auth or HttpAuth()
+        auth_headers = dict(auth.headers)
+        auth_headers["Cookie"] = self.session.parameters["cookie_header"]
+        auth_data = dict(auth.data)
+        auth_data["csrfmiddlewaretoken"] = self.session.parameters["csrfmiddlewaretoken"]
+        return signature.model_copy(update={
+            "auth": auth.model_copy(update={"headers": auth_headers, "data": auth_data})
+        })
 
     def csrf_update_session(self, resource: AdminLoginCsrfResource, session: Session) -> None:
         _, document = resource.content
