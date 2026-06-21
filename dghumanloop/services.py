@@ -69,6 +69,8 @@ def _advance_locked(
     run.failure_message = ""
 
     try:
+        if isinstance(resource, SessionResource):
+            response = {**response, **resource.session.parameters}
         resource = resource.extract(**response)
         pages = list(payload.get("pages", []))
         while True:

@@ -99,7 +99,7 @@ class AdminUserStatsEndToEndTests(LiveServerTestCase):
         self.assertContains(response, 'type="password"')
         self.assertNotIn("wrong-password", str(run.get_payload()))
         resource = run.get_payload()["resource"]
-        self.assertIn("admin_login_page", resource["session_steps_completed"])
-        self.assertIn("admin_login_submit", resource["session_steps_completed"])
-        self.assertFalse(resource["session_steps_completed"]["admin_login_submit"]["is_success"])
+        self.assertIn("csrf", resource["session_steps_completed"])
+        self.assertIn("submit", resource["session_steps_completed"])
+        self.assertFalse(resource["session_steps_completed"]["submit"]["is_success"])
         self.assertFalse(AdminUserStatsModel.objects.exists())

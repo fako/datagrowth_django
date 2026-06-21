@@ -3,61 +3,40 @@ from http.cookies import SimpleCookie
 from typing import Any, ClassVar
 
 from django.conf import settings
-from pydantic import Field, SecretStr, ValidationError
+from pydantic import Field, ValidationError
 
 from datagrowth.exceptions import DGHttpNoAuthentication, DGSessionInputRequired
-from datagrowth.registry import Tag
 from datagrowth.resources import (
     HttpMethod,
     HttpResource,
     HttpSignature,
-    SensitiveHttpInputsValidator,
     SessionResource,
 )
 from datagrowth.resources.base import Result
 from datagrowth.resources.http.extractors.requests import RequestsExtractor
 from datagrowth.resources.protocols import ResourceProtocol
 from datagrowth.resources.session.pydantic import ResourceStep, Session
-from datagrowth.signatures import DataMode, DataPart, InputsValidator
+from datagrowth.signatures import InputsValidator
 
 
-class AdminLoginInputs(SensitiveHttpInputsValidator):
+class AdminLoginInputs(InputsValidator):
     SENSITIVE_NAMES = ("password",)
 
-    username: str | None = Field(default=None, min_length=1, description="Django admin username")
-    password: SecretStr | None = Field(default=None, description="Django admin password")
-    csrfmiddlewaretoken: str | None = None
-    cookie_header: str | None = None
-    next: str = "/admin/auth/user/"
+    username: str = Field(min_length=1, description="Django admin username")
+    password: str = Field(
+        description="Django admin password",
+        json_schema_extra={"format": "password", "writeOnly": True},
+    )
+
+
+class AdminLoginSubmitInputs(AdminLoginInputs):
+    csrfmiddlewaretoken: str = Field(json_schema_extra={"hidden": True})
+    cookie_header: str = Field(json_schema_extra={"hidden": True})
+    next: str = Field(default="/admin/auth/user/", json_schema_extra={"hidden": True})
 
 
 class AdminLoginResource(HttpResource):
-    NAMESPACE = Tag(category="namespace", value="admin_login")
     URI_TEMPLATE: ClassVar[str] = ""
-    INPUTS_VALIDATOR = AdminLoginInputs
-    MODE = DataMode.MULTIPART
-
-    def headers(self, *args: Any, **kwargs: Any) -> dict[str, str]:
-        headers = super().headers(*args, **kwargs)
-        method = self._method_from_inputs(args, kwargs)
-        if method == HttpMethod.POST:
-            cookie_header = kwargs.get("cookie_header")
-            if cookie_header:
-                headers["Cookie"] = str(cookie_header)
-            headers["Referer"] = self.URI_TEMPLATE
-        return headers
-
-    def data(self, **kwargs: Any) -> list[DataPart]:
-        self._validate_post_data(kwargs)
-        password = kwargs["password"]
-        if isinstance(password, SecretStr):
-            password = password.get_secret_value()
-        return [
-            DataPart(name="csrfmiddlewaretoken", content=str(kwargs["csrfmiddlewaretoken"])),
-            DataPart(name="username", content=str(kwargs["username"])),
-            DataPart(name="password", content=str(password)),
-            DataPart(name="next", content=str(kwargs.get("next") or "/admin/auth/user/")),
-        ]
 
     def update(self, other: ResourceProtocol) -> None:
         super().update(other)
@@ -95,31 +74,9 @@ class AdminLoginResource(HttpResource):
             errors=message,
         )
 
-    def _method_from_inputs(self, args: tuple[Any, ...], kwargs: dict[str, Any]) -> HttpMethod:
-        method = kwargs.get("method") or (args[0] if args else None) or self.config.get("method", None) or self.METHOD
-        return HttpMethod(method)
-
-    def _validate_post_data(self, kwargs: dict[str, Any]) -> None:
-        errors = []
-        for name in ("username", "password", "csrfmiddlewaretoken", "cookie_header"):
-            value = kwargs.get(name)
-            if isinstance(value, SecretStr):
-                value = value.get_secret_value()
-            if value:
-                continue
-            errors.append(
-                {
-                    "type": "missing",
-                    "loc": (name,),
-                    "input": kwargs,
-                }
-            )
-        if errors:
-            raise ValidationError.from_exception_data(self.INPUTS_VALIDATOR.__name__, errors)
-
     def _validation_error(self, message: str) -> ValidationError:
         return ValidationError.from_exception_data(
-            self.INPUTS_VALIDATOR.__name__,
+            AdminLoginInputs.__name__,
             [
                 {
                     "type": "value_error",
@@ -129,6 +86,29 @@ class AdminLoginResource(HttpResource):
                 }
             ],
         )
+
+
+class AdminLoginCsrfResource(AdminLoginResource):
+    INPUTS_VALIDATOR = InputsValidator
+    METHOD = HttpMethod.GET
+
+
+class AdminLoginSubmitResource(AdminLoginResource):
+    INPUTS_VALIDATOR = AdminLoginSubmitInputs
+    METHOD = HttpMethod.POST
+
+    def headers(self, *args: Any, **kwargs: Any) -> dict[str, str]:
+        headers = super().headers(*args, **kwargs)
+        headers["Cookie"] = str(kwargs["cookie_header"])
+        headers["Referer"] = self.URI_TEMPLATE
+        return headers
+
+    def data(self, **kwargs: Any) -> dict[str, str]:
+        return {
+            "csrfmiddlewaretoken": str(kwargs["csrfmiddlewaretoken"]),
+            "username": str(kwargs["username"]),
+            "next": str(kwargs.get("next") or "/admin/auth/user/"),
+        }
 
 
 class AdminUserListInputs(InputsValidator):
@@ -190,28 +170,22 @@ class AdminUserListResource(HttpResource):
 
 class AdminUserStatsSessionResource(SessionResource[AdminUserListResource, HttpSignature]):
     SESSION_STEPS = [
-        ResourceStep(name="Admin login page", resource=AdminLoginResource, configuration={"method": "get"}),
-        ResourceStep(name="Admin login submit", resource=AdminLoginResource, configuration={"method": "post"}),
+        ResourceStep(
+            name="Admin login CSRF",
+            identity="csrf",
+            resource=AdminLoginCsrfResource,
+        ),
+        ResourceStep(
+            name="Admin login submit",
+            identity="submit",
+            resource=AdminLoginSubmitResource,
+        ),
     ]
     main: AdminUserListResource = Field(default_factory=AdminUserListResource)
 
-    def prepare_session_step_inputs(
+    def csrf_update_session(
         self,
-        step: ResourceStep,
-        args: tuple[Any, ...],
-        kwargs: dict[str, Any],
-    ) -> tuple[tuple[Any, ...], dict[str, Any]]:
-        if step.identity != "admin_login_submit":
-            return args, kwargs
-        step_kwargs = dict(kwargs)
-        step_kwargs["csrfmiddlewaretoken"] = self.session.parameters.get("csrfmiddlewaretoken")
-        step_kwargs["cookie_header"] = self.session.headers.get("Cookie")
-        step_kwargs["next"] = self.session.parameters.get("next", "/admin/auth/user/")
-        return args, step_kwargs
-
-    def admin_login_page_update_session(
-        self,
-        resource: AdminLoginResource,
+        resource: AdminLoginCsrfResource,
         session: Session,
     ) -> None:
         _, document = resource.content
@@ -222,12 +196,13 @@ class AdminUserStatsSessionResource(SessionResource[AdminUserListResource, HttpS
         cookie_header = _cookie_header(initial_cookies)
         if cookie_header:
             session.headers["Cookie"] = cookie_header
+            session.parameters["cookie_header"] = cookie_header
         session.parameters["csrfmiddlewaretoken"] = str(csrf_input["value"])
         session.parameters["next"] = "/admin/auth/user/"
 
-    def admin_login_submit_update_session(
+    def submit_update_session(
         self,
-        resource: AdminLoginResource,
+        resource: AdminLoginSubmitResource,
         session: Session,
     ) -> None:
         session.headers["Cookie"] = _cookie_header(resource.final_cookies())
