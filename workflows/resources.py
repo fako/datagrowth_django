@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 from http.cookies import SimpleCookie
 from typing import Any, ClassVar
@@ -19,6 +20,12 @@ from datagrowth.resources.session.pydantic import ResourceStep, Session
 from datagrowth.signatures import InputsValidator
 
 
+WORKFLOWS_ADMIN_BASE_URL = os.environ.get(
+    "WORKFLOWS_ADMIN_BASE_URL",
+    "http://datagrowth-django.localhost:7000",
+).rstrip("/")
+
+
 class AdminLoginInputs(InputsValidator):
     SENSITIVE_NAMES = ("password",)
 
@@ -36,7 +43,7 @@ class AdminLoginSubmitInputs(AdminLoginInputs):
 
 
 class AdminLoginResource(HttpResource):
-    URI_TEMPLATE: ClassVar[str] = ""
+    URI_TEMPLATE: ClassVar[str] = f"{WORKFLOWS_ADMIN_BASE_URL}/admin/login/"
 
     def update(self, other: ResourceProtocol) -> None:
         super().update(other)
@@ -116,7 +123,7 @@ class AdminUserListInputs(InputsValidator):
 
 
 class AdminUserListResource(HttpResource):
-    URI_TEMPLATE: ClassVar[str] = ""
+    URI_TEMPLATE: ClassVar[str] = f"{WORKFLOWS_ADMIN_BASE_URL}/admin/auth/user/?p={{page}}"
     INPUTS_VALIDATOR = AdminUserListInputs
 
     @property
@@ -183,11 +190,17 @@ class AdminUserStatsSessionResource(SessionResource[AdminUserListResource, HttpS
     ]
     main: AdminUserListResource = Field(default_factory=AdminUserListResource)
 
-    def csrf_update_session(
-        self,
-        resource: AdminLoginCsrfResource,
-        session: Session,
-    ) -> None:
+    def prepare_session_step_inputs(self, step: ResourceStep, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
+        if step.identity != "submit":
+            return args, kwargs
+        return args, {
+            **kwargs,
+            "csrfmiddlewaretoken": self.session.parameters.get("csrfmiddlewaretoken"),
+            "cookie_header": self.session.parameters.get("cookie_header"),
+            "next": self.session.parameters.get("next", "/admin/auth/user/"),
+        }
+
+    def csrf_update_session(self, resource: AdminLoginCsrfResource, session: Session) -> None:
         _, document = resource.content
         csrf_input = document.select_one("input[name=csrfmiddlewaretoken]") if document is not None else None
         if csrf_input is None or not csrf_input.get("value"):
@@ -200,11 +213,7 @@ class AdminUserStatsSessionResource(SessionResource[AdminUserListResource, HttpS
         session.parameters["csrfmiddlewaretoken"] = str(csrf_input["value"])
         session.parameters["next"] = "/admin/auth/user/"
 
-    def submit_update_session(
-        self,
-        resource: AdminLoginSubmitResource,
-        session: Session,
-    ) -> None:
+    def submit_update_session(self, resource: AdminLoginSubmitResource, session: Session) -> None:
         session.headers["Cookie"] = _cookie_header(resource.final_cookies())
         session.is_ready = True
         session.expire_at = resource.purge_at or None
