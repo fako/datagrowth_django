@@ -1,20 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 from pathlib import Path
 from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from datagrowth.protocols import ProcessorProtocol
 from datagrowth.llm import LLMModel
-
-
-
+from datagrowth.resources.protocols import ResourceExtractorProtocol, ResourceProtocol, ResourceStorageProtocol
 from datagrowth.configuration import ConfigurationProperty, ConfigurationType, create_config
 from datagrowth.utils.classes import deserialize_class_reference
-
-if TYPE_CHECKING:
-    from datagrowth.resources.protocols import ResourceExtractorProtocol, ResourceProtocol, ResourceStorageProtocol
 
 
 def _get_config_namespace(config: ConfigurationProperty | ConfigurationType) -> list[str]:
@@ -276,7 +271,7 @@ class Registry:
             tag = Tag.from_string(tag)
         if tag.category != "resource":
             raise ValueError(f"Expected a tag with 'resource' category but found '{tag.category}'")
-        resource_cls = cast("type[ResourceProtocol]", deserialize_class_reference(self.classes[tag]))
+        resource_cls = cast(type[ResourceProtocol], deserialize_class_reference(self.classes[tag]))
         namespace = self._get_resource_namespace(resource_cls)
         merged = self._normalize_config(namespace, overrides)
         if merged is None:
@@ -341,7 +336,7 @@ class Registry:
             tag = Tag.from_string(tag)
         if tag.category != "storage":
             raise ValueError(f"Expected a tag with 'storage' category but found '{tag.category}'")
-        storage_cls = cast("type[ResourceStorageProtocol]", deserialize_class_reference(self.classes[tag]))
+        storage_cls = cast(type[ResourceStorageProtocol], deserialize_class_reference(self.classes[tag]))
         namespace = _get_config_namespace(storage_cls.config)
         merged = self._normalize_config(namespace, overrides)
         if merged is None:
@@ -380,7 +375,7 @@ class Registry:
             tag = Tag.from_string(tag)
         if tag.category != "extractor":
             raise ValueError(f"Expected a tag with 'extractor' category but found '{tag.category}'")
-        extractor_cls = cast("type[ResourceExtractorProtocol[Any]]", deserialize_class_reference(self.classes[tag]))
+        extractor_cls = cast(type[ResourceExtractorProtocol[Any]], deserialize_class_reference(self.classes[tag]))
         namespace = _get_config_namespace(extractor_cls.config)
         merged = self._normalize_config(namespace, overrides)
         if merged is None:

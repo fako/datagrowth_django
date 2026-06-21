@@ -4,11 +4,11 @@ from typing import Any, ClassVar, Type
 from string import Formatter
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from bs4 import BeautifulSoup
-from pydantic import Field, HttpUrl, PrivateAttr
+from pydantic import Field, HttpUrl
 
 from datagrowth.exceptions import DGHttpError50X, DGHttpError40X
 from datagrowth.registry import Tag
-from datagrowth.signatures import DataBody, DataMode, DataPart, InputsValidator
+from datagrowth.signatures import DataBody, DataMode, DataPart, InputsSecurityLevel, InputsValidator
 from datagrowth.resources.http.signature import HttpAuth, HttpSignature, HttpMethod
 from datagrowth.resources.pydantic import Resource
 from datagrowth.utils.data import is_json_mimetype
@@ -17,10 +17,6 @@ from datagrowth.utils.data import is_json_mimetype
 class HttpInputsValidator(InputsValidator):
     POSITIONAL_NAMES = ("method",)
     method: HttpMethod | None = Field(default=None)
-
-
-class SensitiveHttpInputsValidator(HttpInputsValidator):
-    SENSITIVE_NAMES: ClassVar[tuple[str, ...]] = ()
 
 
 class HttpResource(Resource[HttpSignature]):
@@ -37,9 +33,6 @@ class HttpResource(Resource[HttpSignature]):
     DATA: ClassVar[dict[str, Any] | None] = {}
     HEADERS: ClassVar[dict[str, str]] = {}
     MODE: ClassVar[DataMode] = DataMode.NONE
-    SENSITIVE_REDACTION: ClassVar[str] = "********"
-
-    _sensitive_http_data: Any = PrivateAttr(default=None)
 
     #####################
     # Http implementation
@@ -200,94 +193,38 @@ class HttpResource(Resource[HttpSignature]):
     #####################
 
     def prepare_inputs(self, inputs: InputsValidator) -> HttpSignature:
-        self._sensitive_http_data = None
-        method = HttpMethod(inputs.get_argument("method") or self.config.get("method", None) or self.METHOD)
+        secure_inputs = inputs.model_dump(mode="python")
+        sensitive_inputs = inputs.model_dump(
+            mode="python",
+            context={"security_level": InputsSecurityLevel.SENSITIVE},
+        )
+        secure_args = tuple(secure_inputs["args"])
+        secure_kwargs = dict(secure_inputs["kwargs"])
+        sensitive_kwargs = dict(sensitive_inputs["kwargs"])
+        method = HttpMethod(inputs.get_argument("method") or self.config.method or self.METHOD)
         positional_names = self.INPUTS_VALIDATOR.POSITIONAL_NAMES
         if positional_names and positional_names[0] == "method":
-            url_arguments = inputs.args[1:]
+            url_arguments = secure_args[1:]
         else:
-            url_arguments = inputs.args[len(positional_names):]
-        url, data_arguments = self._create_url(*url_arguments, **inputs.kwargs)
-        auth = HttpAuth(headers=self.auth_headers(), parameters=self.auth_parameters())
-        has_body = method != HttpMethod.GET or self.config.get("allow_get_body", False)
-        data = self.data(**data_arguments) if has_body else {}
-        mode = self.MODE if has_body else DataMode.NONE
-        signature_args, signature_kwargs = self._redact_sensitive_inputs(inputs)
-        signature_data = self._redact_sensitive_data(inputs, data)
-        if signature_data != data:
-            self._sensitive_http_data = data
+            url_arguments = secure_args[len(positional_names):]
+        url, data_arguments = self._create_url(*url_arguments, **secure_kwargs)
+        auth = HttpAuth(
+            headers=self.auth_headers(),
+            parameters=self.auth_parameters(),
+            data=sensitive_kwargs,
+        )
         return HttpSignature(
             uri=self.uri_from_url(url),
-            args=signature_args,
-            kwargs=signature_kwargs,
-            data=signature_data,
+            args=secure_args,
+            kwargs=secure_kwargs,
+            data=self.data(**data_arguments) if method != HttpMethod.GET or self.config.allow_get_body else {},
             type=self.type.value,
             method=method,
             url=url,
-            headers=self.headers(*inputs.args, **inputs.kwargs),
-            auth=auth if auth.headers or auth.parameters else None,
-            mode=mode,
+            headers=self.headers(*secure_args, **secure_kwargs),
+            auth=auth if auth.headers or auth.parameters or auth.data else None,
+            mode=self.MODE,
         )
-
-    def open_signature(self, signature: HttpSignature) -> None:
-        if self._sensitive_http_data is None:
-            return super().open_signature(signature)
-        if signature.mode == DataMode.JSON:
-            signature.set_data_override(self._sensitive_http_data)
-            return None
-
-        raw_signature = signature.model_copy(update={"data": self._sensitive_http_data})
-        super().open_signature(raw_signature)
-        signature.set_data_bytes(raw_signature._data_bytes)
-        signature.set_data_parts(raw_signature._data_parts)
-        return None
-
-    def close(self):
-        resource = super().close()
-        self._sensitive_http_data = None
-        return resource
-
-    @classmethod
-    def _sensitive_names(cls, inputs: InputsValidator) -> tuple[str, ...]:
-        return tuple(getattr(inputs.__class__, "SENSITIVE_NAMES", ()))
-
-    def _redact_sensitive_inputs(self, inputs: InputsValidator) -> tuple[tuple[Any, ...], dict[str, Any]]:
-        sensitive_names = self._sensitive_names(inputs)
-        if not sensitive_names:
-            return inputs.args, inputs.kwargs
-
-        args = list(inputs.args)
-        for index, name in enumerate(inputs.POSITIONAL_NAMES[:len(args)]):
-            if name in sensitive_names:
-                args[index] = self.SENSITIVE_REDACTION
-        kwargs = {
-            key: self.SENSITIVE_REDACTION if key in sensitive_names else value
-            for key, value in inputs.kwargs.items()
-        }
-        return tuple(args), kwargs
-
-    def _redact_sensitive_data(
-        self,
-        inputs: InputsValidator,
-        data: dict[str, Any] | list[Any] | DataBody | list[DataPart],
-    ) -> dict[str, Any] | list[Any] | DataBody | list[DataPart]:
-        sensitive_names = self._sensitive_names(inputs)
-        if not sensitive_names:
-            return data
-        if isinstance(data, dict):
-            return {
-                key: self.SENSITIVE_REDACTION if key in sensitive_names else value
-                for key, value in data.items()
-            }
-        if isinstance(data, list):
-            redacted = []
-            for part in data:
-                if isinstance(part, DataPart) and part.name in sensitive_names:
-                    redacted.append(part.model_copy(update={"content": self.SENSITIVE_REDACTION}))
-                else:
-                    redacted.append(part)
-            return redacted
-        return data
 
     @property
     def success(self) -> bool:
@@ -398,7 +335,6 @@ class MicroServiceResource(HttpResource):
 __all__ = [
     "HttpInputsValidator",
     "HttpResource",
-    "SensitiveHttpInputsValidator",
     "URLInputsValidator",
     "URLResource",
     "MicroServiceInputsValidator",
