@@ -9,6 +9,8 @@
 .viminfo
 .psql_history
 .npm
+.ssh
+.python_history
 
 # IDE exclusions
 .cache/
