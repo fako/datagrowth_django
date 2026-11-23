@@ -11,12 +11,18 @@
 .npm
 .ssh
 .python_history
+.wget-hsts
 
 # IDE exclusions
 .cache/
 .cursor-server/
 .cursor/
 .codex/
+.claude.json
+.claude/
+.copilot/
+.dotnet/
+.vscode-server/
 
 # Python exclusions
 __pycache__
