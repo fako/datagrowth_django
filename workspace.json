@@ -1,0 +1,21 @@
+{
+    "name": "Datagrowth Django",
+    "module": "datagrowth_django",
+    "repository": "git@github.com:fako/datagrowth_django.git",
+    "branch": null,
+    "runtimes": {
+        "web": {
+            "type": "django",
+            "module": "web",
+            "primary": true,
+            "expose": null,
+            "configuration": {}
+        }
+    },
+    "environment": [],
+    "command_sets": {},
+    "pre_install": null,
+    "post_install": null,
+    "pre_deploy": null,
+    "post_deploy": null
+}
