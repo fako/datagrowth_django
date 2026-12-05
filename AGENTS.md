@@ -81,3 +81,9 @@ The installation decides the names this project is reached by, and they differ p
 * **Another container** (n8n, or another workspace's runtime) reaches a runtime at `http://runtimes.workspaces:7000/r/datagrowth-django/<runtime>/`. This address is the same on every installation, so it needs no variable. Use it in anything that might move, such as workflows.
 * **Never call `datagrowth-django.localhost` from inside a container.** It resolves to the *calling* container's own loopback, so the mistake shows up as a refused connection rather than an unknown host.
 * **Names are management's.** Do not hand-write nginx server blocks: they are generated and will be overwritten on the next `invoke runtimes.apply`.
+
+
+Making commits
+--------------
+
+Do not add "Co-Authored-By" to commit messages when asked to make commits. Do not make commits on your own without permission.
