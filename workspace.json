@@ -26,7 +26,7 @@
             "python manage.py createsuperuser"
         ]
     },
-    "file_storages": [],
+    "file_storages": ["media"],
     "pre_install": ["migration", "static"],
     "post_install": "superuser",
     "pre_deploy": "static",

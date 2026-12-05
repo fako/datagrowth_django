@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "datagrowth.django.apps.DatagrowthConfig",
     "dghumanloop.apps.DgHumanLoopConfig",
     "workflows.apps.WorkflowsConfig",
 ]
@@ -115,6 +116,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Datagrowth's DjangoStorage writes Resource files to the default file storage.
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

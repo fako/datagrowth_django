@@ -48,6 +48,7 @@ storage:
   allow_save: true
   allow_load: true
   snapshots: false
+  template_engine: null
   directories:
     tmp: ["/", "tmp"]
     project: null
@@ -79,4 +80,7 @@ web:
   media_root: null
 
 openai:
+  api_key: null
+
+anthropic:
   api_key: null

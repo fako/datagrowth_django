@@ -6,8 +6,11 @@ includes:
   - "datagrowth.yml"
   - "configuration/*"
   - "registry/*"
+  - "processors/base.py"
+  - "processors/input/transform.py"
   - "utils/classes.py"
   - "utils/data.py"
+  - "utils/encoding.py"
   - "utils/datetime.py"
   - "utils/iterators.py"
   - "resources/http/extractors/*"
@@ -16,6 +19,12 @@ includes:
   - "resources/protocols.py"
   - "vendors/apache/tika/*"
   - "vendors/openai/*"
+  - "vendors/anthropic/*"
+  - "django/apps.py"
+  - "django/fields.py"
+  - "django/configuration/field.py"
+  - "django/registry/fields.py"
+  - "django/resources/*"
 
 renames:
   resources/http/pydantic.py: resources/http/base.py
@@ -25,7 +34,7 @@ renames:
 
 version:
   file: version.py
-  bundle_version: "1.0.2"
+  bundle_version: "1.2.0"
 
 requirements:
   copy_from: requirements/dependencies.txt

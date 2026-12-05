@@ -32,4 +32,5 @@ venv/
 # Local runtime state
 .env
 staticfiles/
+media/
 data/
