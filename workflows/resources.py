@@ -2,6 +2,7 @@ import os
 from datetime import timedelta
 from http.cookies import SimpleCookie
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from pydantic import Field, ValidationError
@@ -106,9 +107,12 @@ class AdminLoginSubmitResource(AdminLoginResource):
         return headers
 
     def data(self, **kwargs: Any) -> dict[str, str]:
+        # Django redirects to "next" as a path. Behind the internal router the admin lives under a path
+        # prefix, which the redirect has to keep to land back on this project.
+        login_path = urlsplit(self.URI_TEMPLATE).path
         return {
             "username": str(kwargs["username"]),
-            "next": "/admin/auth/user/",
+            "next": login_path.removesuffix("login/") + "auth/user/",
         }
 
 
@@ -207,7 +211,6 @@ class AdminUserStatsSessionResource(SessionResource[AdminUserListResource, HttpS
             session.headers["Cookie"] = cookie_header
             session.parameters["cookie_header"] = cookie_header
         session.parameters["csrfmiddlewaretoken"] = str(csrf_input["value"])
-        session.parameters["next"] = "/admin/auth/user/"
 
     def submit_update_session(self, resource: AdminLoginSubmitResource, session: Session) -> None:
         session.headers["Cookie"] = _cookie_header(resource.final_cookies())

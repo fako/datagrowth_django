@@ -12,10 +12,25 @@
             "configuration": {}
         }
     },
-    "environment": [],
-    "command_sets": {},
-    "pre_install": null,
-    "post_install": null,
-    "pre_deploy": null,
-    "post_deploy": null
+    "environment": [
+        "HUMANLOOP_ENCRYPTION_KEY"
+    ],
+    "command_sets": {
+        "migration": [
+            "python manage.py migrate --noinput"
+        ],
+        "static": [
+            "python manage.py collectstatic --noinput"
+        ],
+        "superuser": [
+            "python manage.py createsuperuser"
+        ]
+    },
+    "file_storages": [],
+    "pre_install": ["migration", "static"],
+    "post_install": "superuser",
+    "pre_deploy": "static",
+    "post_deploy": null,
+    "pre_data": null,
+    "post_data": "migration"
 }

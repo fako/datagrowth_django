@@ -1,21 +1,38 @@
+import base64
+import hashlib
 import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(Path("/workspaces/secrets/datagrowth_django/.env"))
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = "django-insecure-local-development-only"
-DEBUG = True
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    "datagrowth-django.localhost",
-]
-CSRF_TRUSTED_ORIGINS = [
-    "http://datagrowth-django.localhost:7000",
-]
+
+
+def env_list(name: str) -> list[str]:
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
+
+
+def env_int(name: str, default: int) -> int:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else default
+
+
+DEBUG = os.environ.get("DJANGO_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is off.")
+    SECRET_KEY = "django-insecure-local-development-only"
+
+# The installation provides the public names. The internal router reaches this runtime through
+# datagrowth-django.<runtime>.localhost, which ".localhost" covers.
+ALLOWED_HOSTS = env_list("PUBLIC_HOSTS") + ["127.0.0.1", ".localhost"]
+CSRF_TRUSTED_ORIGINS = env_list("PUBLIC_ORIGINS")
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 USE_X_FORWARDED_HOST = True
 USE_X_FORWARDED_PORT = True
 
@@ -104,11 +121,26 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "admin:login"
 LOGIN_REDIRECT_URL = "workflows:index"
 
-HUMANLOOP_ENCRYPTION_KEY = os.environ.get("HUMANLOOP_ENCRYPTION_KEY", "")
-HUMANLOOP_MAX_PAGES = int(os.environ.get("HUMANLOOP_MAX_PAGES", "100"))
-HUMANLOOP_TOKEN_MAX_AGE = int(os.environ.get("HUMANLOOP_TOKEN_MAX_AGE", "600"))
-WORKFLOWS_ADMIN_BASE_URL = os.environ.get(
-    "WORKFLOWS_ADMIN_BASE_URL",
-    "http://datagrowth-django.localhost:7000",
-).rstrip("/")
+# Email goes through the installation's SMTP server, or to the console when there is none.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = env_int("EMAIL_PORT", 587)
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = EMAIL_PORT == 587
+    EMAIL_USE_SSL = EMAIL_PORT == 465
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Without an explicit key, derive a stable Fernet key from SECRET_KEY.
+# Human-loop runs are short-lived, so rotating SECRET_KEY only invalidates runs in progress.
+HUMANLOOP_ENCRYPTION_KEY = os.environ.get("HUMANLOOP_ENCRYPTION_KEY", "").strip() or base64.urlsafe_b64encode(
+    hashlib.sha256(f"dghumanloop.encryption:{SECRET_KEY}".encode()).digest()
+).decode()
+HUMANLOOP_MAX_PAGES = 100
+HUMANLOOP_TOKEN_MAX_AGE = 600
+# The demo workflow logs into this project's own admin over HTTP, through the internal router.
+# That address is the same on every installation and works from inside containers.
+WORKFLOWS_ADMIN_BASE_URL = "http://runtimes.workspaces:7000/r/datagrowth-django/web"
 
