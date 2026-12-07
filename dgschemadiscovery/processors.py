@@ -144,8 +144,8 @@ class SchemaDiscovery(Processor):
         Asks the LLM for a schema that accepts the document and corrects that candidate until it also accepts
         all anomalies of earlier versions and the sample of valid documents.
 
-        Returns the candidate, the explanation of the LLM, the failures (None when the candidate is good)
-        and the number of reconcile rounds that were needed.
+        Returns the candidate, the explanations of the LLM (one line per answer that had one),
+        the failures (None when the candidate is good) and the number of reconcile rounds that were needed.
         """
         max_rounds = self.config.max_reconcile_rounds
         max_failures = self.config.max_failures_per_prompt
@@ -196,7 +196,8 @@ class SchemaDiscovery(Processor):
             )
             if correction is not None:
                 candidate = correction
-                explanation = correction_explanation
+            if correction_explanation:
+                explanation = f"{explanation}\n{correction_explanation}" if explanation else correction_explanation
 
     def prompt(self, template: str, context: dict[str, Any],
                report: DiscoveryReport) -> tuple[dict[str, Any] | None, str, list[str]]:

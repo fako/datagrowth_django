@@ -148,6 +148,7 @@ class SchemaDiscoveryTests(TestCase):
         self.assertEqual(version.json_schema, NAME_ANY)
         self.assertEqual(version.reconcile_rounds, 1)
         self.assertEqual(version.anomaly, {"data": {"name": 1}})
+        self.assertEqual(version.explanation, "Fake answer 2\nFake answer 3")
 
         prompt = FakeSchemaPromptResource.prompts[2]
         self.assertEqual(prompt["template"], "reconcile_schema.json.tpl")
