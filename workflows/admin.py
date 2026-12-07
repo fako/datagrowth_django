@@ -1,6 +1,8 @@
 from django.contrib import admin
 
-from .models import AdminUserStatsModel
+from web.admin import ResourceStorageAdmin
+
+from .models import AdminUserStatsModel, WorkflowsResourceStorage
 
 
 @admin.register(AdminUserStatsModel)
@@ -13,3 +15,6 @@ class AdminUserStatsAdmin(admin.ModelAdmin):
         "created_at",
     )
     readonly_fields = ("created_at",)
+
+
+admin.site.register(WorkflowsResourceStorage, ResourceStorageAdmin)

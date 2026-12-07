@@ -52,6 +52,8 @@ class ChaosdataResourceStorage(ResourceStorageModel):
     """
     Stores the LLM responses of schema discovery runs on chaosdata.
     Identical prompts load from this table, which makes reruns over the same data cheap and reproducible.
+    Only list prompt Resources here: the admin shows these rows as prompts with answers.
+    Other Resources need a storage model of their own.
     """
 
     DGRESOURCES: list[Tag] | None = [

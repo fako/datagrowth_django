@@ -489,9 +489,12 @@ The build differs from the plan above in these points:
     reused.
 * **`discover_chaosdata_schema` checks the API key before it starts.** Datagrowth only refuses a missing key and
     would send an empty one.
-* **`ResourceStorageAdmin` in `web/admin.py` shows the rows of any `ResourceStorageModel` in the admin.**
-  * The rows are read-only. Deleting a row also deletes its files.
-  * For prompt Resources it shows the prompt and the answer as text.
-  * `chaosdata` and `workflows` register it for their storage models.
-  * It is a candidate for `datagrowth.django`.
+* **`web/admin.py` has two admins for `ResourceStorageModel`s.**
+  * `ResourceStorageAdmin` shows the rows of any storage model. The rows are read-only, and deleting a row also
+    deletes its files. `workflows` uses it.
+  * `PromptResourceStorageAdmin` inherits from it and also shows the prompt and the answer as text. `chaosdata`
+    uses it.
+  * `ChaosdataResourceStorage` therefore only holds prompt Resources. Other Resources in chaosdata would need a
+    storage table of their own.
+  * Both admins are candidates for `datagrowth.django`.
 * **The `llm` problem is noted in `datagrowth/version.py`**, among known issues to fix upstream.

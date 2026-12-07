@@ -1,6 +1,8 @@
 from django.contrib import admin
 
-from .models import ChaosDataset, ChaosDocument
+from web.admin import PromptResourceStorageAdmin
+
+from .models import ChaosDataset, ChaosDocument, ChaosdataResourceStorage
 
 
 @admin.register(ChaosDataset)
@@ -16,3 +18,6 @@ class ChaosDocumentAdmin(admin.ModelAdmin):
     list_filter = ("dataset",)
     search_fields = ("identifier",)
     readonly_fields = ("dataset", "identifier", "data", "created_at")
+
+
+admin.site.register(ChaosdataResourceStorage, PromptResourceStorageAdmin)
