@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from django.core.management import CommandError, call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from chaosdata.models import ChaosDataset
 
@@ -32,10 +32,15 @@ def write_archive(path: Path, members: dict[str, Any], mode: str = "w:xz") -> Pa
 class LoadChaosdataTests(TestCase):
 
     def setUp(self) -> None:
+        # Archives get written to a temporary directory, and the command stores them in a temporary media directory
         self.directory = TemporaryDirectory()
         self.root = Path(self.directory.name)
+        self.media = self.root / "media"
+        self.media_settings = override_settings(MEDIA_ROOT=self.media)
+        self.media_settings.enable()
 
     def tearDown(self) -> None:
+        self.media_settings.disable()
         self.directory.cleanup()
 
     def load(self, *args: Any, **kwargs: Any) -> str:
@@ -64,6 +69,8 @@ class LoadChaosdataTests(TestCase):
             ("2", {"title": "two", "tags": ["a"]}),
             ("3", {"title": "three"}),
         ])
+        self.assertEqual(dataset.source_file.name, "chaosdata/set.tar.xz")
+        self.assertEqual((self.media / "chaosdata" / "set.tar.xz").read_bytes(), archive.read_bytes())
 
     def test_load_tar_gz(self) -> None:
         archive = write_archive(self.root / "set.tar.gz", {"1.json": {"title": "one"}}, mode="w:gz")
@@ -89,6 +96,7 @@ class LoadChaosdataTests(TestCase):
                 with self.assertRaises(CommandError):
                     self.load(case, str(archive))
                 self.assertFalse(ChaosDataset.objects.filter(slug=case).exists(), "Nothing should be saved")
+        self.assertFalse((self.media / "chaosdata").exists(), "No file should be stored")
 
     def test_existing_dataset_needs_replace(self) -> None:
         archive = write_archive(self.root / "set.tar.xz", {"1.json": {"title": "one"}})
@@ -97,9 +105,15 @@ class LoadChaosdataTests(TestCase):
             self.load("drift", str(archive))
 
         other = write_archive(self.root / "other.tar.xz", {"7.json": {"title": "seven"}, "8.json": {"title": "eight"}})
-        self.load("drift", str(other), replace=True)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.load("drift", str(other), replace=True)
         dataset = ChaosDataset.objects.get(slug="drift")
         self.assertEqual(list(dataset.documents.values_list("identifier", flat=True)), ["7", "8"])
+        self.assertEqual(dataset.source_file.name, "chaosdata/other.tar.xz")
+        self.assertEqual(
+            [path.name for path in (self.media / "chaosdata").iterdir()], ["other.tar.xz"],
+            "The replaced file should be deleted",
+        )
 
     def test_invalid_inputs(self) -> None:
         archive = write_archive(self.root / "set.tar.xz", {"1.json": {"title": "one"}})

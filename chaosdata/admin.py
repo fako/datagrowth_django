@@ -9,7 +9,7 @@ from .models import ChaosDataset, ChaosDocument, ChaosdataResourceStorage
 class ChaosDatasetAdmin(admin.ModelAdmin):
     list_display = ("slug", "name", "source_format", "created_at", "updated_at")
     search_fields = ("slug", "name")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("source_file", "created_at", "updated_at")
 
 
 @admin.register(ChaosDocument)

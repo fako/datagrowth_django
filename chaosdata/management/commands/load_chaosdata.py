@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.core.files import File
+from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.core.validators import validate_slug
 from django.db import transaction
@@ -57,6 +59,7 @@ class Command(BaseCommand):
 
         # Read the archive member by member and save documents in batches.
         # Everything happens in one transaction, so a bad member means that nothing gets saved.
+        # The file itself gets stored in media/chaosdata/ once all documents loaded.
         loaded = 0
         skipped = 0
         identifiers: set[str] = set()
@@ -65,6 +68,7 @@ class Command(BaseCommand):
                 dataset = ChaosDataset.objects.filter(slug=slug).first()
                 if dataset is not None and not replace:
                     raise CommandError(f"Dataset '{slug}' exists already. Use --replace to load it again.")
+                previous_file = dataset.source_file.name if dataset is not None else ""
                 if dataset is None:
                     dataset = ChaosDataset.objects.create(slug=slug, name=name, source_format=source_format)
                 else:
@@ -108,7 +112,17 @@ class Command(BaseCommand):
                             batch = []
                     ChaosDocument.objects.bulk_create(batch)
                     loaded += len(batch)
+
+                # Keep the file the dataset came from. A replaced file goes once the new one is committed.
+                with path.open("rb") as source_file:
+                    dataset.source_file.save(path.name, File(source_file), save=False)
+                dataset.save()
+                if previous_file:
+                    transaction.on_commit(lambda: default_storage.delete(previous_file))
         except tarfile.TarError as exc:
             raise CommandError(f"Could not read '{path}' as a tar archive: {exc}") from exc
 
-        self.stdout.write(f"Loaded {loaded} documents into dataset '{slug}', skipped {skipped} archive members.")
+        self.stdout.write(
+            f"Loaded {loaded} documents into dataset '{slug}', skipped {skipped} archive members. "
+            f"Stored the file as {dataset.source_file.name}."
+        )

@@ -17,6 +17,7 @@ class ChaosDataset(models.Model):
     slug = models.SlugField(unique=True)
     name = models.CharField(max_length=255, blank=True)
     source_format = models.CharField(max_length=16, choices=SourceFormat.choices)
+    source_file = models.FileField(upload_to="chaosdata/", blank=True, help_text="The file the dataset got loaded from")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
