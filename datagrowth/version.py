@@ -15,6 +15,15 @@ import json
 #   Needed by workflows.resources.AdminUserStatsSessionResource, which sends the CSRF token and cookie
 #   of the login page along with the login form. Originally added to the 1.0.2 bundle in commits
 #   08f9e0e and 215d8c6 of this repository.
+#
+# Known issues, worked around outside of this copy and to be fixed upstream:
+# * django/resources/storage.py: DjangoStorage.load rebuilds a Resource from the columns of its row, which don't
+#   include the llm of a PromptResource. PromptResource.llm is a required field without a default, and the
+#   set_llm_or_default validator doesn't run for missing fields. Loading any stored prompt response therefore raises
+#   a ValidationError ("llm: Field required"). The same goes for creating a prompt Resource without an llm.
+#   Possible fixes: declare llm as Field(default=None, validate_default=True), so that set_llm_or_default fills in
+#   DEFAULT_MODEL, and/or store the llm with the row and pass it on load.
+#   Worked around in dgschemadiscovery.resources.SchemaDiscoveryPromptResource, which gives llm a default.
 VERSION = "1.2.0+local.1"
 
 
