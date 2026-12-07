@@ -46,6 +46,8 @@ INSTALLED_APPS = [
     "datagrowth.django.apps.DatagrowthConfig",
     "dghumanloop.apps.DgHumanLoopConfig",
     "workflows.apps.WorkflowsConfig",
+    "dgschemadiscovery.apps.DgschemadiscoveryConfig",
+    "chaosdata.apps.ChaosdataConfig",
 ]
 
 MIDDLEWARE = [
@@ -73,7 +75,17 @@ TEMPLATES = [
             ],
         },
     },
+    # Prompts for LLMs: Datagrowth renders these through storage.template_engine. Autoescaping would turn
+    # characters like ' and & into HTML entities inside prompts.
+    {
+        "NAME": "prompts",
+        "BACKEND": "django.template.backends.jinja2.Jinja2",
+        "DIRS": [BASE_DIR / "dgschemadiscovery" / "prompts"],
+        "APP_DIRS": False,
+        "OPTIONS": {"autoescape": False},
+    },
 ]
+DATAGROWTH_STORAGE_TEMPLATE_ENGINE = "prompts"
 
 WSGI_APPLICATION = "web.wsgi.application"
 
@@ -149,3 +161,6 @@ HUMANLOOP_TOKEN_MAX_AGE = 600
 # That address is the same on every installation and works from inside containers.
 WORKFLOWS_ADMIN_BASE_URL = "http://runtimes.workspaces:7000/r/datagrowth-django/web"
 
+# Chaosdata serves test datasets in pages. Clients choose a page size up to the maximum.
+CHAOSDATA_PAGE_SIZE = 25
+CHAOSDATA_MAX_PAGE_SIZE = 100

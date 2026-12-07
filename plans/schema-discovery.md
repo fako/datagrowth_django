@@ -1,6 +1,6 @@
 # Schema discovery
 
-Status: decisions taken, 2026-12-06
+Status: built, 2026-12-06. See "Implementation notes" at the end for where the build differs from this plan.
 
 Two apps:
 
@@ -481,3 +481,29 @@ discovered.
   version whose schema accepts everything would show it, which is a cheap check to add to the report.
 * **Cost and time at effort `high`.** Thinking at `high` makes each prompt slower and more expensive. `--limit 25`
   keeps the first end-to-end runs small.
+
+
+## Implementation notes
+
+The build differs from the plan above in these points:
+
+* The prompt Resource and `SchemaProposal` live in `dgschemadiscovery/resources.py`. A module named `prompts.py` next
+  to the `prompts/` template directory would be confusing.
+* **`SchemaDiscoveryPromptResource` gives `llm` a default.** `DjangoStorage.load` doesn't pass `llm` when it rebuilds
+  a Resource, so a stored prompt response failed to load without it. This is worth fixing upstream in Datagrowth.
+* **`ChaosdataInputs` requires `page` and `page_size`.** Inputs that keep their default value don't end up in the
+  signature kwargs, so the URL placeholders would stay empty.
+* **Invalid `page` and `page_size` values return 422 from Ninja.** A page that is out of range still returns 404.
+* **`SchemaDiscovery` registers itself.** `DatagrowthConfig` registers the processors of every app's `processors`
+  module, so no `ready()` is needed.
+* **The processor's prompt limits are configuration:** `max_failures_per_prompt`, `prompt_string_limit` and
+  `issue_message_limit`.
+* **`DatasetSchemaVersion` also stores the LLM's `explanation`.**
+* **Errors:**
+  * A template that can't be found or rendered raises a `RuntimeError`, instead of turning every document into a
+    rejection.
+  * HTTP errors of the prompt Resource are raised. A rerun continues where it stopped, and stored responses are
+    reused.
+* **`discover_chaosdata_schema` checks the API key before it starts.** Datagrowth only refuses a missing key and
+    would send an empty one.
+* **The end-to-end test reads `CHAOSDATA_E2E_LIMIT`**, 25 by default, to choose how many documents to discover from.

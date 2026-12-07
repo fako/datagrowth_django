@@ -17,11 +17,13 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 
+from chaosdata.api import api as chaosdata_api
 from dghumanloop.api import api
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/human-loop/', api.urls),
     path('human-loop/', include('dghumanloop.urls')),
+    path('chaosdata/', chaosdata_api.urls),
     path('', include('workflows.urls')),
 ]

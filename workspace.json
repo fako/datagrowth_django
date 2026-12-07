@@ -13,7 +13,8 @@
         }
     },
     "environment": [
-        "HUMANLOOP_ENCRYPTION_KEY"
+        "HUMANLOOP_ENCRYPTION_KEY",
+        "DATAGROWTH_ANTHROPIC_API_KEY"
     ],
     "command_sets": {
         "migration": [
