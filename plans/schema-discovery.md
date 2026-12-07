@@ -12,8 +12,8 @@ Two apps:
   `DatasetSchemaVersion`. It owns the Haiku prompt Resource and the prompts. It doesn't know about concrete runs: it
   has no storage table for LLM responses, no snapshots or recordings, and no live tests.
 
-This is the same border as between `workflows` and `dghumanloop`: the app with the concrete runs owns the live
-end-to-end tests, and the product app is tested with fakes.
+The app with the concrete runs is where discovery gets run against the real LLM, by hand. The product app is tested
+with fakes.
 
 
 ## Decisions
@@ -49,7 +49,7 @@ These were open questions, answered on 2026-12-06. The rest of the plan refers t
    | `zi-opleidingen.tar.xz` | 5,582 | 10–25 KB: one `opleiding` object with nested `competentieClusters` |
 
    Both are flat archives of `<id>.json` files. Unit tests don't use them: they build small archives in memory and
-   create documents through the ORM. Only the end-to-end test uses them.
+   create documents through the ORM. Only manual runs of discovery use them.
 
 8. **Concrete runs belong to chaosdata.**
    * dgschemadiscovery defines `SchemaDiscoveryPromptResource` (Haiku 5.5) and its prompt templates, and uses that
@@ -58,17 +58,15 @@ These were open questions, answered on 2026-12-06. The rest of the plan refers t
      `DjangoStorage`, and the project that runs discovery lists it in a storage model of its own. Here that is
      chaosdata's.
    * Credentials come from Datagrowth configuration, as for every vendor Resource. Neither app manages them.
-   * dgschemadiscovery's tests never call the LLM. They check the requests the prompt Resource would send, and they
-     run the discovery loop against a scripted fake prompt Resource, the way `dghumanloop/tests/fakes.py` fakes its
-     Resources.
-   * chaosdata runs the real tests through `discover_chaosdata_schema`, the way `workflows/tests/test_e2e.py` tests
-     `dghumanloop`.
+   * dgschemadiscovery's tests never call the LLM. They run the discovery loop against a scripted fake prompt
+     Resource, the way `dghumanloop/tests/fakes.py` fakes its Resources.
+   * Discovery runs against the real LLM through `discover_chaosdata_schema`, by hand.
    * No pytest is needed: `jsonschema` is the only new dependency.
 
 9. **Haiku runs at effort `high` for now.** Once runs at `high` work, try `low` to compare.
 
-10. **Your human runs the end-to-end test.** Its assertions get decided after the first runs. Until then it reports
-    what happened and only fails on exceptions.
+10. **There is no automated end-to-end test.** Running discovery against real data with the real LLM costs credits,
+    so your human runs `discover_chaosdata_schema` by hand.
 
 **Code style.** Prefer longer methods that read as a procedure over many short functions. One-line helpers don't get
 written. This plan only names methods that carry a real procedure.
@@ -408,10 +406,8 @@ discovered.
   * Add `jsonschema` to the dependencies, and add both apps to `packages.find`.
   * Add the prompt templates to `package-data`.
   * Ask the human to run `invoke runtimes.install`.
-* `.gitignore` gets `/*.tar.xz`, so the datasets in the home folder stay out of git.
 * `workspace.json`: add `DATAGROWTH_ANTHROPIC_API_KEY` to `environment`.
-  * Only `discover_chaosdata_schema` and the end-to-end test need it. They give a clear message or skip when it is
-    empty.
+  * Only `discover_chaosdata_schema` needs it, and it gives a clear message when it is empty.
   * No new runtimes or command sets.
 * Migrations only add tables, so the existing `migration` command set can run before or after the restart.
 
@@ -424,25 +420,11 @@ discovered.
     `NotImplementedError`.
   * Endpoint tests create documents through the ORM. They cover page boundaries, `page_size` and its maximum,
     `next_page`/`previous_page`, 404s and the detail view.
-  * `ChaosdataResource` is tested live: walk every page of 30 documents with `page_size=10`, and check that `next()`
-    returns `None` on the last page.
-* **chaosdata end-to-end**, with the real LLM (`chaosdata/tests/test_e2e.py`, decision 10). This follows
-  `workflows/tests/test_e2e.py`.
-  * Load `zi-functies.tar.xz` from the home folder with `load_chaosdata`, then run `discover_chaosdata_schema
-    --limit 25` through `call_command`.
-  * The command's output is printed: the report, the rejections and the final schema. There are no assertions on
-    the result yet.
-  * The test is skipped when `DATAGROWTH_ANTHROPIC_API_KEY` is empty or the archive is missing, so a normal test run
-    stays offline.
-  * The test database is thrown away afterwards, so stored responses aren't reused across test runs. To reuse them,
-    run the commands against the development database instead.
+  * The admin of `ChaosdataResourceStorage` gets a test for its list, filters, search, detail view and deletion.
+  * `ChaosdataResource` and the storage of prompt responses get no tests here. What they rely on is tested in
+    Datagrowth, and the project doesn't duplicate those tests.
 * **dgschemadiscovery**, without LLM calls.
   * `validate` and `check_schema` get unit tests.
-  * `SchemaDiscoveryPromptResource.prepare_extract` gets tests for both templates. They check that the prompt
-    renders without HTML escaping, that the body asks for `claude-haiku-5-5` with effort `high`, and that
-    `output_config.format` carries the `SchemaProposal` schema.
-    * Nothing gets sent and nothing is stored.
-    * The Resource gets a dummy `api_key` through its config, because the request is prepared with auth headers.
   * `dgschemadiscovery/tests/fakes.py` gets a scripted `FakeSchemaPromptResource` that returns queued
     `SchemaProposal`s and records the prompts it got.
   * The discovery loop runs over a fake document source and covers these cases:
@@ -459,12 +441,12 @@ discovered.
 
 ## Order of work
 
-1. Dependencies, app registration, URL mounting, the `prompts` template engine and `.gitignore`.
+1. Dependencies, app registration, URL mounting and the `prompts` template engine.
 2. chaosdata models, `load_chaosdata` and its tests. Load both zi archives locally as a check.
 3. Endpoints and `ChaosdataResource`, with tests.
 4. dgschemadiscovery models, `SchemaDiscoveryPromptResource`, the templates and `SchemaProposal`.
 5. The `SchemaDiscovery` processor, with tests that send no requests and tests against the fake.
-6. `ChaosdataResourceStorage`, `discover_chaosdata_schema` and the end-to-end test, ready for your human to run.
+6. `ChaosdataResourceStorage` and `discover_chaosdata_schema`, ready for your human to run by hand.
 
 
 ## Risks
@@ -480,7 +462,7 @@ discovered.
 * **Silent widening.** The LLM could make the schema so loose that discovery stops learning. Decision 1 covers this. A
   version whose schema accepts everything would show it, which is a cheap check to add to the report.
 * **Cost and time at effort `high`.** Thinking at `high` makes each prompt slower and more expensive. `--limit 25`
-  keeps the first end-to-end runs small.
+  keeps the first manual runs small.
 
 
 ## Implementation notes
@@ -498,7 +480,8 @@ The build differs from the plan above in these points:
   module, so no `ready()` is needed.
 * **The processor's prompt limits are configuration:** `max_failures_per_prompt`, `prompt_string_limit` and
   `issue_message_limit`.
-* **`DatasetSchemaVersion` also stores the LLM's `explanation`.**
+* **`DatasetSchemaVersion` also stores the LLM's `explanation`.** When reconcile rounds were needed, it holds the
+  explanation of every answer, one per line.
 * **Errors:**
   * A template that can't be found or rendered raises a `RuntimeError`, instead of turning every document into a
     rejection.
@@ -506,4 +489,9 @@ The build differs from the plan above in these points:
     reused.
 * **`discover_chaosdata_schema` checks the API key before it starts.** Datagrowth only refuses a missing key and
     would send an empty one.
-* **The end-to-end test reads `CHAOSDATA_E2E_LIMIT`**, 25 by default, to choose how many documents to discover from.
+* **`ResourceStorageAdmin` in `web/admin.py` shows the rows of any `ResourceStorageModel` in the admin.**
+  * The rows are read-only. Deleting a row also deletes its files.
+  * For prompt Resources it shows the prompt and the answer as text.
+  * `chaosdata` and `workflows` register it for their storage models.
+  * It is a candidate for `datagrowth.django`.
+* **The `llm` problem is noted in `datagrowth/version.py`**, among known issues to fix upstream.
