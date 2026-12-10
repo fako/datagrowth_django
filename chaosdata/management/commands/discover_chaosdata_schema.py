@@ -4,13 +4,14 @@ from typing import Any
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
+from tqdm import tqdm
 
 from datagrowth.processors import TransformProcessor
 
 from chaosdata.models import ChaosDataset
 from chaosdata.resources import ChaosdataResource
 from dgschemadiscovery.models import DatasetSchema
-from dgschemadiscovery.processors import SchemaDiscovery
+from dgschemadiscovery.processors import DiscoveryReport, SchemaDiscovery
 from dgschemadiscovery.resources import SchemaDiscoveryPromptResource
 
 
@@ -33,7 +34,8 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         slug: str = options["slug"]
         name: str = options["schema"] or f"chaosdata:{slug}"
-        if not ChaosDataset.objects.filter(slug=slug).exists():
+        dataset = ChaosDataset.objects.filter(slug=slug).first()
+        if dataset is None:
             raise CommandError(f"Dataset '{slug}' does not exist. Load it with load_chaosdata first.")
         # Datagrowth only refuses a missing key, while an empty key would get sent and refused by the LLM vendor
         if not SchemaDiscoveryPromptResource().config.api_key:
@@ -47,7 +49,21 @@ class Command(BaseCommand):
             "objective": {"@": "$.results", "id": "$.id", "data": "$.data"},
         })
         discovery = SchemaDiscovery({"schema": name, "max_documents": options["limit"]})
-        report = discovery.discover(resource, transformer)
+
+        # Show a progress bar over the documents that discovery will see, with the outcomes so far as postfix.
+        # The bar writes to sys.stderr, because Django's OutputWrapper adds a newline to every write.
+        total = dataset.documents.count()
+        if options["limit"] is not None:
+            total = min(total, options["limit"])
+        with tqdm(total=total, unit="doc", desc=name) as progress_bar:
+            def show_progress(progress_report: DiscoveryReport) -> None:
+                progress_bar.update(progress_report.documents_seen - progress_bar.n)
+                progress_bar.set_postfix(
+                    versions=progress_report.versions_created,
+                    rejections=progress_report.rejections,
+                    prompts=progress_report.prompts_sent,
+                )
+            report = discovery.discover(resource, transformer, progress=show_progress)
 
         # Report what happened, the rejections and the schema that came out
         dataset_schema = DatasetSchema.objects.get(name=name)

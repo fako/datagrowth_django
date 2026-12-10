@@ -181,6 +181,19 @@ class SchemaDiscoveryTests(TestCase):
         version = DatasetSchema.objects.get(name="test").versions.get()
         self.assertEqual(version.anomaly, {"data": {"name": "b"}})
 
+    def test_progress_after_every_document(self) -> None:
+        FakeSchemaPromptResource.script(NAME_INTEGER, NAME_INTEGER, NAME_INTEGER, NAME_INTEGER, NAME_STRING)
+        calls: list[tuple[int, int, int, int]] = []
+
+        def progress(report: DiscoveryReport) -> None:
+            calls.append((report.documents_seen, report.documents_valid, report.versions_created, report.rejections))
+
+        discovery = SchemaDiscovery({"schema": "test", "prompt_resource": FakeSchemaPromptResource})
+        pages = [[{"name": "a"}, {"name": "b"}], [{"name": "c"}]]
+        discovery.discover(FakeDocumentsResource(pages), self.transformer, progress=progress)
+        # A rejection, a new version and a valid document each report once, after the outcome is counted
+        self.assertEqual(calls, [(1, 0, 0, 1), (2, 0, 1, 1), (3, 1, 1, 1)])
+
     def test_invalid_json_answer(self) -> None:
         FakeSchemaPromptResource.script("{not json", NAME_STRING)
         report = self.discover([[{"name": "a"}]])

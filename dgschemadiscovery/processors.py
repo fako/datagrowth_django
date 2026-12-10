@@ -1,5 +1,6 @@
 import json
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -70,10 +71,12 @@ class SchemaDiscovery(Processor):
 
     config = ConfigurationProperty(namespace="schema_discovery")
 
-    def discover(self, resource: ResourceProtocol, transformer: TransformProcessor) -> DiscoveryReport:
+    def discover(self, resource: ResourceProtocol, transformer: TransformProcessor,
+                 progress: Callable[[DiscoveryReport], None] | None = None) -> DiscoveryReport:
         """
         Walks all pages of the resource and grows the schema with every document that doesn't fit.
         A resource that isn't extracted yet gets extracted. So do the resources that next() returns.
+        The progress callable gets the report after every document that discovery is done with.
         """
         assert self.config.schema, "SchemaDiscovery needs the name of a DatasetSchema as schema configuration."
         report = DiscoveryReport(schema=self.config.schema)
@@ -100,6 +103,8 @@ class SchemaDiscovery(Processor):
                 if not issues:
                     report.documents_valid += 1
                     accepted.append(document)
+                    if progress is not None:
+                        progress(report)
                     continue
 
                 # Let the LLM grow the schema and store the outcome.
@@ -118,22 +123,26 @@ class SchemaDiscovery(Processor):
                             candidate=candidate,
                             failures=failures,
                         )
-                        report.rejections += 1
-                        continue
-                    number = latest.number + 1 if latest is not None else 1
-                    DatasetSchemaVersion.objects.create(
-                        dataset_schema=locked_schema,
-                        number=number,
-                        json_schema=candidate,
-                        anomaly=document,
-                        errors=issues,
-                        explanation=explanation,
-                        reconcile_rounds=rounds,
-                    )
-                    locked_schema.save(update_fields=["updated_at"])
-                report.versions_created += 1
-                schema = candidate
-                anomalies.append((number, document))
+                    else:
+                        number = latest.number + 1 if latest is not None else 1
+                        DatasetSchemaVersion.objects.create(
+                            dataset_schema=locked_schema,
+                            number=number,
+                            json_schema=candidate,
+                            anomaly=document,
+                            errors=issues,
+                            explanation=explanation,
+                            reconcile_rounds=rounds,
+                        )
+                        locked_schema.save(update_fields=["updated_at"])
+                if failures is not None:
+                    report.rejections += 1
+                else:
+                    report.versions_created += 1
+                    schema = candidate
+                    anomalies.append((number, document))
+                if progress is not None:
+                    progress(report)
             current = current.next()
         return report
 
