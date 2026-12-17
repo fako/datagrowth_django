@@ -35,7 +35,7 @@ Static files are gathered through collectstatic and end up in staticfiles/
 | `name`, `module` | The project's human name and the module it proposes to run under |
 | `repository` | The SSH URL of the git remote, for example `git@github.com:owner/project.git` |
 | `branch` | The branch installations follow, or `null` for the remote's default |
-| `runtimes` | One entry per process: `type` (`django`, `celery`), `module` (the Python package), `primary` (answers to the project's own name), `expose` (a label that makes another runtime reachable as `<label>-datagrowth-django.<zone>`) and `configuration` for the rest, such as `{"workers": 4}` or `{"queues": ["default"]}` |
+| `runtimes` | One entry per process: `type` (`django`, `celery`), `module` (the Python package), `primary` (answers to the project's own name), `expose` (a label that makes another runtime reachable as `<label>-datagrowth-django.<zone>`) and `configuration` for the rest, such as `{"workers": 4}`, `{"queues": ["default"]}` or `{"beat": true}` for a `celery` runtime that also runs scheduled tasks |
 | `environment` | Names of the environment variables the project needs set, without values. `configure` asks for each one the installation has no value for yet; an empty answer is a value too. Install and deploy never wait for them, so the project has to cope with one being empty. Leave out what the installation sets itself, such as `DJANGO_SECRET_KEY`, `POSTGRES_*`, `EMAIL_*` and `PUBLIC_*` |
 | `command_sets` | Named lists of shell commands, run in the home directory with the virtualenv and `.env` loaded. They may ask for input |
 | `file_storages` | Directories in the home directory that hold files which are data rather than code, such as `["media"]` for uploads in Django's `MEDIA_ROOT`. Backups archive them next to the databases, and restoring a backup or syncing with production's data brings them back. Paths are relative to the home directory, and no part may start with a dot. Keep them out of git, and keep files that can be regenerated, such as `staticfiles/`, out of them |
@@ -47,7 +47,15 @@ A hook takes one command set name or a list of names. For example, asset buildin
 
 After a sync with data nothing serves until the runtimes restart, so that timing problem does not exist there: naming the "migration" command set in `post_data` is the usual choice. Data hooks never run in production.
 
-Adding, removing or renaming a runtime or an exposure changes how the project is set up, and needs your human to run `invoke workspace.configure` on every installation. Changes to command sets and hooks go out with a normal deploy.
+Adding, removing or renaming a runtime or an exposure, or changing a runtime's configuration, changes how the project is set up, and needs your human to run `invoke workspace.configure` on every installation. Changes to command sets and hooks go out with a normal deploy.
+
+## Scheduled tasks
+
+Periodic work runs through Celery beat. Beat is not a runtime of its own: a `celery` runtime runs it inside its worker when its configuration in `workspace.json` holds `{"beat": true}`. Do not start beat any other way, such as with a bootstep of your own. Like any change to a runtime's configuration, turning beat on needs your human to run `invoke workspace.configure`. Write the schedule in `beat_schedule` in the Celery app module (`web/celery.py` when the project was scaffolded with Celery), or in `CELERY_BEAT_SCHEDULE` in the settings, which replaces it entirely.
+
+* **Beat stops whenever its worker stops.** Restarting, redeploying or stopping that worker stops scheduling too. A task that fell due in the meantime is not run once for every time it was missed: it runs once, late, when the worker is back. Write scheduled tasks so that a late run catches up on all the work that is waiting, rather than assuming it runs exactly on schedule.
+* **Scheduled tasks go to the workspace's default queue, `datagrowth_django`.** That is also the queue a worker without `queues` consumes. Give a worker `queues` and the list has to include that queue, or the queue an entry names in its `"options"`. Otherwise scheduled tasks wait in Redis and nothing ever runs them.
+* **Crontab times are UTC**, because the Celery app sets `timezone="UTC"`.
 
 ## Sending email
 
